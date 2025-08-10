@@ -1,0 +1,737 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>Spirograph — Gear Shapes + Palettes</title>
+<style>
+  :root{--bg:#0e0f12;--panel:#171923;--ink:#e8e8ef;--muted:#9aa1b2;--accent:#7ee0ff;--btn:#222533;--btn2:#1b2030;--hi:#2b3042;--ring:#9fb4ff;--gear:#ffd06a}
+  html,body{height:100%; overflow:hidden;} body, #canvasPanel{ overscroll-behavior:none; }
+  body{margin:0;color:var(--ink);background:radial-gradient(1200px 600px at 60% -10%,#182033,#0e0f12 60%);font-family:ui-sans-serif,system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial;display:grid;grid-template-rows:auto 1fr;gap:10px}
+  header{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px 16px;background:linear-gradient(180deg,#151826,#0f111a);border-bottom:1px solid #20253a}
+  header h1{font-size:16px;margin:0;font-weight:700}
+  .wrap{display:grid;grid-template-columns:360px 1fr;gap:12px;padding:12px;min-height:0}
+  @media (max-width:980px){.wrap{grid-template-columns:1fr}}
+  .panel{background:var(--panel);border:1px solid #24283b;border-radius:14px;padding:12px;box-shadow:0 10px 24px rgba(0,0,0,.25);min-height:0}
+  .btnbar{display:flex;flex-wrap:wrap;gap:8px}
+  button{appearance:none;border:1px solid #2a314a;background:var(--btn);color:var(--ink);padding:10px 12px;border-radius:12px;cursor:pointer;font-weight:600}
+  button:hover{background:var(--hi)}
+  button.primary{background:#233041;border-color:#2f405b;box-shadow:inset 0 0 0 1px #3b4f72}
+  .picker{display:grid;gap:12px; max-height: calc(100dvh - var(--headerH, 80px) - 24px); overflow:auto;} aside.panel{overflow:auto;}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(96px,1fr));gap:8px}
+  .tile{position:relative;border:1px solid #2a314a;border-radius:12px;background:var(--btn2);padding:8px;display:grid;place-items:center;cursor:pointer;transition:transform .18s ease, box-shadow .22s ease, outline-color .22s ease}
+  .tile:hover{outline:2px solid #323b57;transform:translateY(-1px)}
+  .tile:active{transform:scale(.98)}
+  .tile.active{outline:2px solid var(--accent);box-shadow:0 0 0 2px rgba(126,224,255,.22) inset, 0 10px 24px rgba(0,0,0,.35);transform:translateY(-2px)}
+  .tile svg{display:block;max-width:100%;height:auto;filter:drop-shadow(0 1px 0 rgba(0,0,0,.25));}
+  .tile::after{content:'';position:absolute;left:50%;top:50%;width:6px;height:6px;border-radius:999px;background:radial-gradient(circle, rgba(126,224,255,.45), rgba(126,224,255,0));transform:translate(-50%,-50%) scale(0);opacity:0;pointer-events:none}
+  .tile.pulse::after{animation:pulse .5s ease-out}
+  @keyframes pulse{0%{transform:translate(-50%,-50%) scale(.2);opacity:.9}100%{transform:translate(-50%,-50%) scale(16);opacity:0}}
+  .row{display:flex;align-items:center;justify-content:space-between;gap:10px}
+  .label{font-size:12px;color:var(--muted)}
+  .color{display:flex;gap:8px;align-items:center}
+  input[type="color"], select{padding:8px 10px;border-radius:10px;border:1px solid #2a314a;background:var(--btn);color:var(--ink)}
+  /* Emphasize custom color */
+  .color{padding:6px 10px;border:1px solid #2a314a;border-radius:12px;background:linear-gradient(180deg,#1a2030,#141a27);box-shadow:inset 0 0 0 1px #2a314a, 0 8px 18px rgba(0,0,0,.25)}
+  .color strong{letter-spacing:.02em}
+  #color{width:48px;height:34px;border-radius:10px}
+  /* Swatch strip */
+  .swatches{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+  .swatch{width:30px;height:30px;border-radius:10px;border:2px solid rgba(255,255,255,.12);box-shadow:0 2px 10px rgba(0,0,0,.25);cursor:pointer}
+  .swatch.active{outline:2px solid var(--accent);box-shadow:0 0 0 2px rgba(126,224,255,.18) inset, 0 2px 10px rgba(0,0,0,.35)}
+  .toggle{display:flex;gap:6px;align-items:center;font-size:12px;color:var(--muted)}
+  .canvas-wrap{position:relative; height: calc(100dvh - var(--headerH, 80px) - 24px); min-height:0;} #canvasPanel, #canvasPanel canvas{ touch-action: none; }
+  /* Mobile-first adjustments */
+  @media (max-width:640px){
+    .wrap{grid-template-columns:1fr; grid-template-rows: auto 1fr; min-height:0;}
+    .canvas-wrap{ height: calc(100dvh - var(--headerH, 56px) - 12px - env(safe-area-inset-bottom,0px)); }
+    aside.panel{ max-height: 48svh; }
+    .grid{ grid-template-columns: repeat(auto-fit, minmax(84px, 1fr)); }
+  }
+  canvas{width:100%;height:100%;display:block;border:1px solid #1b2135;border-radius:16px}
+  canvas.draw{background:radial-gradient(600px 600px at 50% 40%, rgba(40,54,79,.35), rgba(0,0,0,.05) 60%, transparent 70%),radial-gradient(1600px 900px at 50% 110%, rgba(12,14,20,.9), rgba(12,14,20,1))}
+  canvas.guides{position:absolute;inset:0;pointer-events:none}
+  .hud{position:absolute;left:12px;bottom:12px;background:rgba(19,22,32,.7);backdrop-filter:blur(6px);border:1px solid #252c44;border-radius:12px;padding:6px 10px;font-size:12px;color:#b9c2d9}
+  .section-title{font-weight:700;font-size:12px;color:#cbd3e7;text-transform:uppercase;letter-spacing:.08em}
+  .hint{font-size:12px;color:#aab2c8}
+  details.tests { margin-top: 8px; }
+  details.tests summary { cursor: pointer; font-size: 12px; color: #cbd3e7; }
+  .tests ul { margin: 6px 0 0; padding-left: 18px; }
+  .tests .pass { color: #7bffa4; }
+  .tests .fail { color: #ff8c8c; }
+  .sheet{display:none}
+  /* Scrollbar theming for controls */
+  aside.panel, .picker{ scrollbar-width: thin; scrollbar-color: #2b3042 #151826; }
+  /* Firefox uses scrollbar-color above; WebKit below */
+  aside.panel::-webkit-scrollbar, .picker::-webkit-scrollbar{ width: 10px; height: 10px; }
+  aside.panel::-webkit-scrollbar-track, .picker::-webkit-scrollbar-track{ background: #151826; border-radius: 12px; }
+  aside.panel::-webkit-scrollbar-thumb, .picker::-webkit-scrollbar-thumb{
+    background: #2b3042; /* thumb base */
+    border-radius: 999px;
+    border: 2px solid transparent; /* creates padding */
+    background-clip: padding-box;
+    box-shadow: 0 0 0 1px rgba(126,224,255,0.16) inset, 0 0 10px rgba(126,224,255,0.08);
+  }
+  aside.panel::-webkit-scrollbar-thumb:hover, .picker::-webkit-scrollbar-thumb:hover{
+    background: #353e58; /* slightly brighter on hover */
+    box-shadow: 0 0 0 1px rgba(126,224,255,0.28) inset, 0 0 14px rgba(126,224,255,0.14);
+  }
+  /* Mobile bottom-sheet controls */
+  @media (max-width:640px){
+    header .btnbar{gap:6px}
+    .wrap{padding:6px}
+    .panel{border-radius:12px}
+    aside.panel{position:fixed;left:0;right:0;bottom:0;height:calc(68dvh - env(safe-area-inset-bottom,0px));max-height:78svh;transform:translateY(100%);transition:transform .25s ease;z-index:20;border-top-left-radius:16px;border-top-right-radius:16px;padding-bottom:env(safe-area-inset-bottom,0px)}
+    aside.panel.open{transform:translateY(0)}
+    #scrim{position:fixed;inset:0;background:rgba(0,0,0,.35);backdrop-filter:blur(2px);z-index:15}
+    #scrim[hidden]{display:none}
+    #fabControls{position:absolute;right:calc(12px + env(safe-area-inset-right,0px));bottom:calc(12px + env(safe-area-inset-bottom,0px));z-index:10;border-radius:999px;padding:12px 14px;font-size:18px;line-height:1;border:1px solid #2a314a;background:var(--btn);color:var(--ink);box-shadow:0 6px 16px rgba(0,0,0,.35)}
+  }
+  /* Fullscreen tweaks */
+  body.fullscreen header{display:none}
+  body.fullscreen .panel{border-color:#0000;box-shadow:none}
+  body.fullscreen canvas{border-color:#0000;border-radius:0}
+  body.fullscreen .canvas-wrap{height:100dvh}
+</style>
+</head>
+<body>
+  <header>
+    <h1>🌀 Spirograph — Gear Shapes + Palettes (Space to draw)</h1>
+    <div class="btnbar">
+      <button id="toggleControls" title="Show/Hide Controls">Controls</button>
+      <button id="fullscreenBtn" title="Fullscreen">Full screen</button>
+      <button id="clear">Clear</button>
+      <button id="save">Save PNG</button>
+    </div>
+  </header>
+  <div class="wrap">
+    <aside class="panel picker" id="panel">
+      <div class="section">
+        <div class="section-title">Placement</div>
+        <div class="grid" id="patternGrid"></div>
+      </div>
+      <div class="section">
+        <div class="section-title">Ring Size</div>
+        <div class="grid" id="ringGrid"></div>
+      </div>
+      <div class="section">
+        <div class="section-title">Gear Size</div>
+        <div class="grid" id="gearGrid"></div>
+      </div>
+      <div class="section">
+        <div class="section-title">Pen Hole</div>
+        <div class="grid" id="holeGrid"></div>
+        <div class="row" style="gap:8px;flex-wrap:wrap">
+          <button id="prevHole">Prev hole</button>
+          <button id="nextHole" class="primary">Next hole</button>
+        </div>
+        <div class="label">Pick a specific hole like the real toy. Use Next/Prev to cycle.</div>
+      </div>
+      <div class="section">
+        <div class="section-title">Gear Shape</div>
+        <div class="grid" id="shapeGrid"></div>
+        <div class="hint">Round, Oval, Rounded Square, or Rounded Triangle</div>
+      </div>
+      <div class="section">
+        <div class="section-title">Colors</div>
+        <div class="grid" id="paletteGrid"></div>
+        <div id="swatchStrip" class="swatches" hidden></div>
+        <div class="row" style="gap:8px;flex-wrap:wrap">
+          <div class="color"><strong>Ink</strong><input type="color" id="color" value="#7ee0ff"></div>
+          <label class="toggle"><input type="checkbox" id="rainbow"> Cycle colors</label>
+          <label class="toggle"><input type="checkbox" id="guides" checked> Show guides</label>
+        </div>
+        <div class="hint">Tip: drag around the center; Space lays ink.</div>
+      </div>
+
+      <details class="tests" id="testPanel">
+        <summary>Self‑tests</summary>
+        <ul id="testResults"></ul>
+      </details>
+    </aside>
+
+    <section class="panel canvas-wrap" id="canvasPanel">
+      <canvas id="draw" class="draw"></canvas>
+      <canvas id="guidesLayer" class="guides"></canvas>
+      <div id="hud" class="hud">t: 0.00</div>
+      <button id="fabControls" aria-label="Controls" title="Controls">☰</button>
+    </section>
+  </div>
+  <div id="scrim" hidden></div>
+
+<script>
+(function(){
+  // ====== State ======
+  const state = {
+  mode:'inside', R:200, r:52, d:36, t:0, holeA:0,
+    drawing:false, keyDrawing:false, lastA:0, cursorA:0,
+    cx:0, cy:0,
+    color:'#7ee0ff', showGuides:true,
+    shape:'round',
+    rainbow:false, baseHSL:{h:195,s:90,l:70}, rainbowSpeed:40,
+    palette:null, palIndex:0,
+    holes:[], holeIndex:0
+  };
+
+  // ====== DOM ======
+  const draw = document.getElementById('draw');
+  const guides = document.getElementById('guidesLayer');
+  const ctx = draw.getContext('2d');
+  const gtx = guides.getContext('2d');
+  const hud = document.getElementById('hud');
+  const colorInp = document.getElementById('color');
+  const guidesChk = document.getElementById('guides');
+  const rainbowChk = document.getElementById('rainbow');
+  const toggleControlsBtn = document.getElementById('toggleControls');
+  const fullscreenBtn = document.getElementById('fullscreenBtn');
+  const scrim = document.getElementById('scrim');
+  const fabControls = document.getElementById('fabControls');
+  const asidePanel = document.getElementById('panel');
+  const canvasPanel = document.getElementById('canvasPanel');
+
+  // Visual pickers
+  const patternGrid = document.getElementById('patternGrid');
+  const ringGrid = document.getElementById('ringGrid');
+  const gearGrid = document.getElementById('gearGrid');
+  const holeGrid = document.getElementById('holeGrid');
+  const shapeGrid = document.getElementById('shapeGrid');
+  const paletteGrid = document.getElementById('paletteGrid');
+
+  const BTN = (html)=>{ const div=document.createElement('button'); div.className='tile'; div.innerHTML=html; return div; };
+  const setActive = (parent, btn)=>{ [...parent.children].forEach(x=>x.classList.remove('active')); btn.classList.add('active'); animateTile(btn); };
+  function animateTile(btn){
+    try{
+      btn.classList.remove('pulse');
+      void btn.offsetWidth;
+      btn.classList.add('pulse');
+      if(btn.animate){
+        btn.animate([
+          { transform: 'translateY(-2px) scale(0.96)' },
+          { transform: 'translateY(-2px) scale(1.04)' },
+          { transform: 'translateY(-2px) scale(1.0)' }
+        ], { duration: 280, easing: 'cubic-bezier(.2,.8,.2,1)' });
+      }
+      if(window.navigator && navigator.vibrate){ navigator.vibrate(8); }
+    }catch(_e){}
+  }
+
+  // ====== Pattern Picker ======
+  const patterns=[
+    {key:'inside', label:'Inside', svg:svgPattern(false)},
+    {key:'outside', label:'Outside', svg:svgPattern(true)}
+  ];
+  patterns.forEach(p=>{
+    const b = BTN(p.svg+`<div class=\"label\">${p.label}</div>`);
+    if (p.key===state.mode) b.classList.add('active');
+    b.addEventListener('click',()=>{ state.mode=p.key; setActive(patternGrid,b); redrawGuides(); });
+    patternGrid.appendChild(b);
+  });
+
+  // ====== Ring Picker ======
+  const ringOptions=[120,160,200,240,300,360];
+  ringOptions.forEach(R=>{
+    const b = BTN(svgRing(R)); if (R===state.R) b.classList.add('active'); b.title=`Ring ${R}`;
+    b.addEventListener('click',()=>{ state.R=R; if(state.d>state.r*2) state.d=state.r; setActive(ringGrid,b); redrawGuides(); });
+    ringGrid.appendChild(b);
+  });
+
+  // ====== Gear Picker ======
+  const gearOptions=[24,36,52,72,84,96];
+  gearOptions.forEach(r=>{
+    const b = BTN(svgGear(r)); if (r===state.r) b.classList.add('active'); b.title=`Gear ${r}`;
+    b.addEventListener('click',()=>{ state.r=r; state.d=Math.min(state.d, r); setActive(gearGrid,b); buildHoleGrid(); redrawGuides(); });
+    gearGrid.appendChild(b);
+  });
+
+  // ====== Hole Picker ======
+  function buildHoleGrid(){
+    holeGrid.innerHTML='';
+    state.holes = generateHolePattern(state.r);
+    // Break into tiles per ring for readability
+    const byRing = new Map();
+    state.holes.forEach(h=>{
+      const key = h.d;
+      if(!byRing.has(key)) byRing.set(key, []);
+      byRing.get(key).push(h);
+    });
+    Array.from(byRing.keys()).sort((a,b)=>a-b).forEach(d=>{
+      const ringHoles = byRing.get(d);
+      const b = BTN(svgHoles(state.r, ringHoles));
+      if (state.d===d) b.classList.add('active');
+      b.title = `Ring d=${d} (${ringHoles.length} holes)`;
+      b.addEventListener('click',()=>{
+        state.d=d;
+        // snap to closest hole on this ring by current angle
+        const curr = (state.holeA%(Math.PI*2)+Math.PI*2)%(Math.PI*2);
+        let best=ringHoles[0]; let bestErr=1e9;
+        ringHoles.forEach(h=>{ const err=Math.abs(Math.atan2(Math.sin(h.a-curr), Math.cos(h.a-curr))); if(err<bestErr){bestErr=err; best=h;} });
+        state.holeA = best.a;
+        state.holeIndex = best.index;
+        setActive(holeGrid,b);
+        redrawGuides();
+      });
+      holeGrid.appendChild(b);
+    });
+  }
+
+  // ====== Gear Shape Picker ======
+  const shapeOptions=[
+    {key:'round', label:'Round', svg:svgShape('round')},
+    {key:'oval', label:'Oval', svg:svgShape('oval')},
+    {key:'football', label:'Rounded Square', svg:svgShape('football')},
+    {key:'roundedTriangle', label:'Rounded Triangle', svg:svgShape('roundedTriangle')},
+  ];
+  shapeOptions.forEach(s=>{
+    const b = BTN(s.svg+`<div class=\"label\">${s.label}</div>`);
+    if (s.key===state.shape) b.classList.add('active');
+    b.addEventListener('click',()=>{ state.shape=s.key; setActive(shapeGrid,b); redrawGuides(); });
+    shapeGrid.appendChild(b);
+  });
+
+  // ====== Palette Picker ======
+  const paletteDefs=[
+    {key:'neon', name:'Neon', colors:['#00ffff','#ff00ff','#ffff00','#39ff14']},
+    {key:'pastel', name:'Pastel', colors:['#ffd1dc','#c1f0f6','#d4f0f0','#e5d5fa']},
+    {key:'nature', name:'Nature', colors:['#2e8b57','#6b8e23','#8f9779','#deb887']},
+    {key:'sunset', name:'Sunset', colors:['#ff5e57','#ffbd69','#845ec2','#ff9671']},
+    {key:'cyber', name:'Cyber', colors:['#00e5ff','#ff2079','#7c4dff','#00ff88']}
+  ];
+
+  function selectPalette(colors){
+    // Choose a palette only; do not change current ink or start cycling
+    state.palette = colors.slice();
+    renderSwatches(colors);
+  }
+  function choosePaletteColor(idx){
+    if(!state.palette) return;
+    const colors = state.palette;
+    const i = Math.max(0, Math.min(idx, colors.length-1));
+    state.palIndex = i;
+    state.color = colors[i];
+    colorInp.value = state.color;
+    // highlight chosen swatch
+    const strip = document.getElementById('swatchStrip');
+    if(strip){ [...strip.children].forEach((el,j)=>el.classList.toggle('active', j===i)); }
+  }
+  function renderSwatches(colors){
+    const strip = document.getElementById('swatchStrip');
+    if(!strip) return;
+    strip.innerHTML = '';
+    colors.forEach((c,i)=>{
+      const s = document.createElement('button');
+      s.className = 'swatch';
+      s.style.background = c;
+      s.title = c;
+      s.addEventListener('click', ()=> choosePaletteColor(i));
+      strip.appendChild(s);
+    });
+    strip.hidden = false;
+  }
+
+  paletteDefs.forEach(p=>{
+    const sw = p.colors.map((c,i)=>`<rect x="${i*22}" y="0" width="20" height="20" rx="4" ry="4" fill="${c}"/>`).join('');
+    const b = BTN(`<svg viewBox=\"0 0 ${p.colors.length*22} 20\" width=\"90\" height=\"28\">${sw}</svg><div class=\\\"label\\\">${p.name}</div>`);
+    b.addEventListener('click',()=>{ selectPalette(p.colors); setActive(paletteGrid,b); });
+    paletteGrid.appendChild(b);
+  });
+
+  // ====== SVG helpers ======
+  function svgPattern(outside){
+    return `<svg viewBox=\"0 0 100 70\" width=\"96\" height=\"64\" aria-hidden=\"true\">\n      <defs><linearGradient id=\"g1\" x1=\"0\" x2=\"1\"><stop offset=\"0\" stop-color=\"#6fb1ff\"/><stop offset=\"1\" stop-color=\"#a3ffe1\"/></linearGradient></defs>\n      <circle cx=\"35\" cy=\"35\" r=\"26\" fill=\"none\" stroke=\"var(--ring)\" stroke-width=\"2\" opacity=\"0.8\"/>\n      <circle cx=\"35\" cy=\"35\" r=\"12\" fill=\"none\" stroke=\"#7a89b6\" stroke-width=\"1.5\" stroke-dasharray=\"2 3\"/>\n      <circle cx=\"35\" cy=\"35\" r=\"4\" fill=\"#9fb4ff\" opacity=\"0.5\"/>\n      <path d=\"M70 12 C 80 30, 80 40, 70 58\" fill=\"none\" stroke=\"url(#g1)\" stroke-width=\"2\" opacity=\"0.8\"/>\n      <text x=\"50\" y=\"66\" text-anchor=\"middle\" font-size=\"10\" fill=\"#bfc7de\">${outside?'Outside':'Inside'}</text>\n    </svg>`;
+  }
+  function svgRing(R){ const r=Math.max(14,Math.min(32,Math.round(R/10))); return `<svg viewBox=\"0 0 80 80\" width=\"90\" height=\"90\" aria-hidden=\"true\"><circle cx=\"40\" cy=\"40\" r=\"${r}\" fill=\"none\" stroke=\"var(--ring)\" stroke-width=\"3\"/></svg>`; }
+  function svgGear(rr){
+    const pr = Math.max(10, Math.min(28, Math.round(rr/4)));
+    const teeth = Math.max(12, Math.round(rr/4));
+    const cx=40, cy=40;
+    const rb = pr*0.88, ro = pr*1.06;
+    let path = `M`;
+    for(let i=0;i<teeth*2;i++){
+      const a = i*Math.PI/(teeth);
+      const rad = (i%2===0)? ro : rb;
+      const x = cx + rad*Math.cos(a);
+      const y = cy + rad*Math.sin(a);
+      path += (i===0?`${x.toFixed(2)},${y.toFixed(2)}`:` L${x.toFixed(2)},${y.toFixed(2)}`);
+    }
+    path += ' Z';
+    const holes = generateHolePattern(rr);
+    const groups = new Map();
+    holes.forEach(h=>{ if(!groups.has(h.d)) groups.set(h.d, []); groups.get(h.d).push(h); });
+    let dots = '';
+    Array.from(groups.keys()).sort((a,b)=>a-b).forEach(d=>{
+      const frac = d/Math.max(1,rr);
+      const ring = groups.get(d);
+      ring.forEach(h=>{
+        const x = cx + pr*frac*Math.cos(h.a);
+        const y = cy + pr*frac*Math.sin(h.a);
+        dots += `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="1.6" fill="#bcd0ff" fill-opacity="0.9"/>`;
+      });
+    });
+    return `<svg viewBox=\"0 0 80 80\" width=\"90\" height=\"90\" aria-hidden=\"true\">\n      <path d=\"${path}\" fill=\"rgba(255,208,106,0.06)\" stroke=\"var(--gear)\" stroke-width=\"1.4\"/>\n      <circle cx=\"${cx}\" cy=\"${cy}\" r=\"${Math.max(2, pr*0.34)}\" fill=\"none\" stroke=\"#ffd06a\" stroke-opacity=\"0.55\" stroke-width=\"1\"/>\n      ${dots}\n    </svg>`;
+  }
+  function generateHolePattern(r){
+    // Approximate classic spirograph hole rings: inner to outer rings with evenly spaced holes
+    const rings = [];
+    const ringCount = 5; // inner to near-edge
+    for(let i=1;i<=ringCount;i++){
+      const radFrac = 0.15 + (i-1)*(0.75/(ringCount-1));
+      const radius = Math.floor(r * radFrac);
+      const holesOnRing = Math.max(6, Math.round(12 + i*6));
+      const ring = [];
+      for(let j=0;j<holesOnRing;j++){
+        const theta = (j/holesOnRing) * Math.PI*2;
+        ring.push({d:radius, a:theta});
+      }
+      rings.push(ring);
+    }
+    // Flatten and number holes
+    const holes = [];
+    let idx=0;
+    rings.forEach(rg=>{
+      rg.forEach(h=>{ holes.push({index:idx++, d:h.d, a:h.a}); });
+    });
+    return holes;
+  }
+  function svgHoles(r, holes){
+    const pr=Math.max(10,Math.min(28,Math.round(r/4)));
+    const cx=40, cy=40;
+    let path = `<svg viewBox=\"0 0 80 80\" width=\"90\" height=\"90\" aria-hidden=\"true\">`;
+    path += `<circle cx=\"${cx}\" cy=\"${cy}\" r=\"${pr}\" fill=\"none\" stroke=\"#7a89b6\" stroke-width=\"2\"/>`;
+    holes.forEach(h=>{
+      const frac=h.d/Math.max(1,r);
+      const hx=cx + pr*frac*Math.cos(h.a);
+      const hy=cy + pr*frac*Math.sin(h.a);
+      path += `<circle cx=\"${hx.toFixed(1)}\" cy=\"${hy.toFixed(1)}\" r=\"2.3\" fill=\"#9fb4ff\" fill-opacity=\"0.9\"/>`;
+    });
+    path += `</svg>`;
+    return path;
+  }
+  function svgShape(k){
+    // Draw the same family as shapeScaleFor so selector matches canvas geometry.
+    function samplePath(key){
+      const N = 120; const cx=40, cy=40, r=26; let d='';
+      for(let i=0;i<=N;i++){
+        const th = (i/N)*Math.PI*2;
+        const s = shapeScaleFor(key, th);
+        const rad = r * s;
+        const x = cx + rad*Math.cos(th);
+        const y = cy + rad*Math.sin(th);
+        d += (i===0?`M${x.toFixed(1)},${y.toFixed(1)}`:` L${x.toFixed(1)},${y.toFixed(1)}`);
+      }
+      d += ' Z';
+      return d;
+    }
+    const pathD = samplePath(k);
+    return `<svg viewBox=\"0 0 80 80\" width=\"90\" height=\"90\" aria-hidden=\"true\"><path d=\"${pathD}\" fill=\"none\" stroke=\"#9fb4ff\" stroke-width=\"2\"/></svg>`;
+  }
+
+  // ====== Color helpers ======
+  function hexToHSL(hex){ hex = hex.replace('#',''); if(hex.length===3){hex=hex.split('').map(c=>c+c).join('');} const r=parseInt(hex.substring(0,2),16)/255, g=parseInt(hex.substring(2,4),16)/255, b=parseInt(hex.substring(4,6),16)/255; const max=Math.max(r,g,b), min=Math.min(r,g,b); let h=0,s=0,l=(max+min)/2; const d=max-min; if(d!==0){ s = l>0.5 ? d/(2-max-min) : d/(max+min); switch(max){case r:h=(g-b)/d+(g<b?6:0);break;case g:h=(b-r)/d+2;break;case b:h=(r-g)/d+4;break;} h*=60; } return {h,s:s*100,l:l*100}; }
+  function hsl(h,s,l){ return `hsl(${h}, ${s}%, ${l}%)`; }
+
+  // ====== Shape transforms (gear-local, radially scaled cams) ======
+  function shapeVec(x,y){
+    const a = Math.atan2(y,x);
+    const rad = Math.hypot(x,y);
+    const s = shapeScale(a);
+    const Rs = rad * s;
+    return [Math.cos(a)*Rs, Math.sin(a)*Rs];
+  }
+  function shapeScaleFor(key, theta){
+    switch(key){
+      case 'oval':
+        return ellipseScale(theta, 1.35, 0.75);
+      case 'football':
+        return superellipseScale(theta, 1.0, 1.0, 4.0);
+      case 'roundedTriangle': {
+        const poly = polygonScale(theta, 3);
+        const blend = 0.85;
+        return (1-blend)*1 + blend*poly;
+      }
+      default:
+        return 1.0; // round
+    }
+  }
+  function shapeScale(theta){
+    return shapeScaleFor(state.shape, theta);
+  }
+  function ellipseScale(theta, ax, by){
+    const c = Math.cos(theta), s = Math.sin(theta);
+    const denom = (c*c)/(ax*ax) + (s*s)/(by*by);
+    return 1/Math.sqrt(Math.max(denom,1e-6));
+  }
+  function superellipseScale(theta, ax, by, n){
+    const c = Math.abs(Math.cos(theta)), s = Math.abs(Math.sin(theta));
+    const denom = Math.pow(c/ax, n) + Math.pow(s/by, n);
+    return Math.pow(Math.max(denom,1e-6), -1/n);
+  }
+  function polygonScale(theta, n){
+    const twoPi = Math.PI*2;
+    const sector = ((theta%twoPi)+twoPi)%twoPi;
+    const per = twoPi/n;
+    const local = (sector % per);
+    const denom = Math.cos(local - Math.PI/n);
+    return Math.cos(Math.PI/n) / Math.max(denom, 1e-3);
+  }
+  function rot(x,y,phi){ const c=Math.cos(phi), s=Math.sin(phi); return [x*c - y*s, x*s + y*c]; }
+  function penPosition(gx,gy,phi){
+    let lx = state.d * Math.cos(state.holeA);
+    let ly = state.d * Math.sin(state.holeA);
+    ;[lx,ly] = shapeVec(lx,ly);
+    ;[lx,ly] = rot(lx,ly,phi);
+    return [gx+lx, gy+ly];
+  }
+
+  // ====== Core path ======
+  function xy(t){
+    const [gx, gy] = gearCenter(t);
+    const phi = gearAngle(t);
+    const [hx, hy] = penPosition(gx, gy, phi);
+    return [hx, hy];
+  }
+  function gearCenter(t){
+    const {R,r,mode,cx,cy}=state;
+    const dirx = Math.cos(t), diry = Math.sin(t);
+    const phi = gearAngle(t);
+    const ux = -dirx, uy = -diry;
+    let [ulx, uly] = rot(ux, uy, -phi);
+    let [wlx, wly] = shapeVec(r*ulx, r*uly);
+    let [wwx, wwy] = rot(wlx, wly, phi);
+    const effective = -(wwx*dirx + wwy*diry);
+    const D = (mode==='outside') ? (R + effective) : (R - effective);
+    return [cx + dirx*D, cy + diry*D];
+  }
+  function gearAngle(t){
+    const k = (state.mode==='outside') ? ((state.R + state.r)/state.r) : ((state.R - state.r)/state.r);
+    // Physical rolling without slipping:
+    // - Outside (epitrochoid): spin with the travel => +k*t
+    // - Inside (hypotrochoid): spin opposite the travel => -k*t
+    return (state.mode==='outside') ? (+k * t) : (-k * t);
+  }
+
+  // ====== Gear outlines ======
+  function drawGearTeeth(gx,gy,r,phi){
+    const teeth = Math.max(12, Math.round(r/4));
+    const rb = r*0.88, ro = r*1.06;
+    gtx.save();
+    gtx.beginPath();
+    for(let i=0;i<teeth*2;i++){
+      const a = phi + i*Math.PI/(teeth);
+      const rad = (i%2===0)? ro : rb;
+      const x = gx + rad*Math.cos(a);
+      const y = gy + rad*Math.sin(a);
+      if(i===0) gtx.moveTo(x,y); else gtx.lineTo(x,y);
+    }
+    gtx.closePath();
+    gtx.strokeStyle='rgba(255,208,106,0.9)'; gtx.lineWidth=1.2; gtx.stroke();
+    gtx.beginPath(); gtx.arc(gx,gy,Math.max(4, r*0.35),0,Math.PI*2); gtx.strokeStyle='rgba(255,208,106,0.45)'; gtx.lineWidth=1; gtx.stroke();
+    gtx.restore();
+  }
+  function drawCamGear(gx,gy,r,phi){
+    const N = 120; gtx.save();
+    gtx.beginPath();
+    for(let i=0;i<=N;i++){
+      const th = (i/N)*Math.PI*2; let [wx,wy] = shapeVec(Math.cos(th)*r, Math.sin(th)*r); [wx,wy] = rot(wx,wy,phi); const x = gx + wx, y = gy + wy; if(i===0) gtx.moveTo(x,y); else gtx.lineTo(x,y);
+    }
+    gtx.closePath();
+    gtx.strokeStyle='rgba(159,180,255,0.95)'; gtx.lineWidth=1.2; gtx.stroke();
+    // Inner hub
+    gtx.beginPath(); gtx.arc(gx,gy,Math.max(4, r*0.35),0,Math.PI*2); gtx.strokeStyle='rgba(159,180,255,0.45)'; gtx.lineWidth=1; gtx.stroke();
+    // Holes
+    const holes = generateHolePattern(r);
+    gtx.fillStyle='rgba(159,180,255,0.75)';
+    holes.forEach(h=>{
+      let lx = h.d*Math.cos(h.a), ly=h.d*Math.sin(h.a);
+      ;[lx,ly] = shapeVec(lx,ly);
+      ;[lx,ly] = rot(lx,ly,phi);
+      const x = gx + lx, y = gy + ly;
+      gtx.beginPath(); gtx.arc(x,y,2,0,Math.PI*2); gtx.fill();
+    });
+    gtx.restore();
+  }
+
+  // ====== Sizing ======
+  function fit(){
+    // Size the canvas panel to the usable viewport height (mobile-friendly)
+    const header = document.querySelector('header');
+    const headerH = document.body.classList.contains('fullscreen') ? 0 : (header ? header.getBoundingClientRect().height : 0);
+    document.documentElement.style.setProperty('--headerH', headerH + 'px');
+
+    const dpr=Math.max(1,Math.min(3,window.devicePixelRatio||1));
+    const rect=draw.parentElement.getBoundingClientRect();
+
+    // Ensure ring fits within canvas bounds; leave a small margin for guides
+    const margin = 20;
+    const maxR = Math.max(20, Math.floor(Math.min(rect.width, rect.height)/2 - margin));
+    if (state.R > maxR) state.R = maxR;
+
+    [draw,guides].forEach(cv=>{cv.width=Math.floor(rect.width*dpr);cv.height=Math.floor(rect.height*dpr);cv.style.width=rect.width+'px';cv.style.height=rect.height+'px';});
+    ctx.setTransform(dpr,0,0,dpr,0,0); gtx.setTransform(dpr,0,0,dpr,0,0);
+    ctx.lineCap='round'; ctx.lineJoin='round';
+    state.cx=rect.width/2; state.cy=rect.height/2;
+    clearGuides(); drawGuides();
+  }
+  window.addEventListener('resize',fit);
+  window.addEventListener('orientationchange', fit);
+  document.addEventListener('fullscreenchange', fit);
+
+  // ====== Fullscreen + Controls (mobile) ======
+  function isMobile(){ return window.matchMedia('(max-width:640px)').matches; }
+  function openControls(){ asidePanel.classList.add('open'); scrim.hidden=false; }
+  function closeControls(){ asidePanel.classList.remove('open'); scrim.hidden=true; }
+  function toggleControls(){ if(asidePanel.classList.contains('open')) closeControls(); else openControls(); }
+
+  async function toggleFullscreen(){
+    try{
+      if(!document.fullscreenElement){
+        await (document.documentElement.requestFullscreen ? document.documentElement.requestFullscreen({navigationUI:'hide'}) : canvasPanel.requestFullscreen());
+        document.body.classList.add('fullscreen');
+        fullscreenBtn.textContent='Exit full screen';
+      }else{
+        await document.exitFullscreen();
+        document.body.classList.remove('fullscreen');
+        fullscreenBtn.textContent='Full screen';
+      }
+    }catch(e){ console.warn('Fullscreen not available',e); }
+  }
+
+  toggleControlsBtn.addEventListener('click', toggleControls);
+  fullscreenBtn.addEventListener('click', toggleFullscreen);
+  if(fabControls) fabControls.addEventListener('click', toggleControls);
+  if(scrim) scrim.addEventListener('click', closeControls);
+  document.addEventListener('fullscreenchange', ()=>{
+    if(!document.fullscreenElement){ document.body.classList.remove('fullscreen'); fullscreenBtn.textContent='Full screen'; }
+  });
+
+  // ====== Guides & hint ring ======
+  function clearGuides(){ gtx.clearRect(0,0,guides.width,guides.height); }
+  function drawGuides(){
+    if(!state.showGuides) return;
+    const {cx,cy,R,r}=state;
+    gtx.clearRect(0,0,guides.width,guides.height);
+    gtx.save();
+    gtx.strokeStyle='rgba(150,160,190,0.25)'; gtx.lineWidth=1.5; gtx.beginPath(); gtx.arc(cx,cy,R,0,Math.PI*2); gtx.stroke();
+    const [gx,gy]=gearCenter(state.t); const phi = gearAngle(state.t);
+    drawCamGear(gx,gy,r,phi);
+    const [hx,hy] = penPosition(gx,gy,phi);
+    gtx.beginPath(); gtx.moveTo(gx,gy); gtx.lineTo(hx,hy); gtx.strokeStyle='rgba(126,224,255,0.6)'; gtx.lineWidth=1; gtx.stroke();
+    gtx.beginPath(); gtx.arc(hx,hy,5,0,Math.PI*2); gtx.fillStyle='rgba(126,224,255,0.85)'; gtx.fill();
+    gtx.beginPath(); gtx.arc(hx,hy,8,0,Math.PI*2); gtx.strokeStyle='rgba(126,224,255,0.35)'; gtx.lineWidth=1; gtx.stroke();
+    gtx.fillStyle='rgba(186,196,220,0.5)'; gtx.beginPath(); gtx.arc(cx,cy,2.2,0,Math.PI*2); gtx.fill();
+    gtx.setLineDash([6,6]); gtx.strokeStyle='rgba(126,224,255,0.35)'; gtx.lineWidth=1.2; const orbitR=Math.min(cx,cy)*0.75; gtx.beginPath(); gtx.arc(cx,cy,orbitR,0,Math.PI*2); gtx.stroke(); gtx.setLineDash([]);
+    gtx.restore();
+  }
+
+  // ====== Stroke color selection ======
+  function selectStroke(t){
+    if(state.rainbow){ const h=(state.baseHSL.h + (t*state.rainbowSpeed*57.2958))%360; return hsl(h, state.baseHSL.s, state.baseHSL.l); }
+    return state.color;
+  }
+
+  // ====== Drawing ======
+  function drawSpan(t1,t2){
+    const steps=Math.max(8,Math.min(600,Math.floor(Math.abs(t2-t1)*160)));
+    const dt=(t2-t1)/steps; let [x0,y0]=xy(t1);
+    for(let i=1;i<=steps;i++){ const tt=t1+dt*i; const [x,y]=xy(tt); ctx.beginPath(); ctx.moveTo(x0,y0); ctx.lineTo(x,y); ctx.strokeStyle=selectStroke(tt); ctx.lineWidth=1.8; ctx.stroke(); x0=x; y0=y; }
+  }
+  function advanceColor(da){ /* cycling disabled */ return; }
+  function clearDrawing(){ ctx.clearRect(0,0,draw.width,draw.height); }
+
+  // ====== Input ======
+  function angleAt(e){ const rect=draw.getBoundingClientRect(); const px=(e.touches?e.touches[0].clientX:e.clientX)-rect.left; const py=(e.touches?e.touches[0].clientY:e.clientY)-rect.top; return Math.atan2(py-state.cy, px-state.cx); }
+  function onDown(e){ e.preventDefault(); state.drawing=true; state.lastA=angleAt(e); primeDot(); }
+  function onMove(e){ state.cursorA=angleAt(e); const a=state.cursorA; let da=a-state.lastA; if(da>Math.PI) da-=Math.PI*2; if(da<-Math.PI) da+=Math.PI*2; if(!(state.drawing||state.keyDrawing)){ clearGuides(); drawGuides(); return; } const t1=state.t; state.t+=da; drawSpan(t1,state.t); state.lastA=a; advanceColor(da); hud.textContent=`t: ${state.t.toFixed(2)}`; clearGuides(); drawGuides(); }
+  function onUp(){ state.drawing=false; }
+  function primeDot(){ const [x,y]=xy(state.t); ctx.save(); ctx.fillStyle=selectStroke(state.t); ctx.beginPath(); ctx.arc(x,y,0.6,0,Math.PI*2); ctx.fill(); ctx.restore(); }
+
+  draw.addEventListener('mousedown',onDown); window.addEventListener('mousemove',onMove); window.addEventListener('mouseup',onUp);
+  draw.addEventListener('touchstart',onDown,{passive:false}); window.addEventListener('touchmove',onMove,{passive:false}); window.addEventListener('touchend',onUp);
+
+  // Keyboard
+  document.addEventListener('keydown', (e)=>{ if(e.code==='Space'){ e.preventDefault(); if(!state.keyDrawing){ state.keyDrawing=true; state.lastA = state.cursorA; primeDot(); }}});
+  document.addEventListener('keyup', (e)=>{ if(e.code==='Space'){ e.preventDefault(); state.keyDrawing=false; }});
+
+  // ====== UI wiring ======
+  colorInp.addEventListener('input',()=>{ state.color=colorInp.value; state.palette=null; });
+  guidesChk.addEventListener('change',()=>{ state.showGuides=guidesChk.checked; clearGuides(); drawGuides(); });
+  rainbowChk.addEventListener('change',()=>{ state.rainbow=rainbowChk.checked; state.baseHSL = hexToHSL(state.color); });
+  document.getElementById('clear').addEventListener('click',()=>{ state.t=0; clearDrawing(); clearGuides(); drawGuides(); });
+  document.getElementById('save').addEventListener('click',()=>{ const a=document.createElement('a'); a.download=`spiro-${Date.now()}.png`; a.href=draw.toDataURL('image/png'); a.click(); });
+  const prevHoleBtn=document.getElementById('prevHole');
+  const nextHoleBtn=document.getElementById('nextHole');
+  if(prevHoleBtn) prevHoleBtn.addEventListener('click',()=>{
+    if(!state.holes || !state.holes.length) return;
+    state.holeIndex = (state.holeIndex - 1 + state.holes.length) % state.holes.length;
+    const h = state.holes[state.holeIndex];
+    state.d = h.d; state.holeA = h.a;
+    redrawGuides();
+  });
+  if(nextHoleBtn) nextHoleBtn.addEventListener('click',()=>{
+    if(!state.holes || !state.holes.length) return;
+    state.holeIndex = (state.holeIndex + 1) % state.holes.length;
+    const h = state.holes[state.holeIndex];
+    state.d = h.d; state.holeA = h.a;
+    redrawGuides();
+  });
+
+  function redrawGuides(){ clearGuides(); drawGuides(); }
+
+  // helpers to set active tiles programmatically
+  function pickPattern(key){ state.mode=key; [...patternGrid.children].forEach(btn=>{ const isOut = btn.innerText.toLowerCase().includes('outside'); btn.classList.toggle('active', key==='outside'?isOut:!isOut); }); redrawGuides(); }
+  function pickRing(R){ state.R=R; [...ringGrid.children].forEach((btn,i)=>{ const label = ringOptions[i]; btn.classList.toggle('active', label===R); }); redrawGuides(); }
+  function pickGear(r){ state.r=r; state.d=Math.min(state.d, r); [...gearGrid.children].forEach((btn,i)=>{ const val=gearOptions[i]; btn.classList.toggle('active', val===r); }); buildHoleGrid(); redrawGuides(); }
+  function pickHole(d){ state.d=d; [...holeGrid.children].forEach(btn=>{ btn.classList.remove('active'); if(btn.title.endsWith(String(d))) btn.classList.add('active'); }); redrawGuides(); }
+  function syncShapeTiles(){ [...shapeGrid.children].forEach(btn=>{ const key=btn.innerText.trim().toLowerCase(); btn.classList.toggle('active', key===labelForShape(state.shape).toLowerCase()); }); }
+  function labelForShape(key){
+    switch(key){
+      case 'oval': return 'Oval';
+      case 'football': return 'Rounded Square';
+      case 'roundedTriangle': return 'Rounded Triangle';
+      default: return 'Round';
+    }
+  }
+
+  // ====== Self-tests ======
+  const testResults=document.getElementById('testResults');
+  function addTest(name, fn){
+    const li=document.createElement('li'); li.textContent=name+': ';
+    let ok=false; let errMsg='';
+    try{ ok = !!fn(); }
+    catch(e){ ok=false; errMsg = (e && e.message) ? e.message : String(e); }
+    if(ok){ li.className='pass'; li.textContent += 'PASS'; }
+    else { li.className='fail'; li.textContent += 'FAIL' + (errMsg?(' — '+errMsg):''); }
+    testResults.appendChild(li);
+  }
+  function runTests(){
+    addTest('DOM present',()=> !!(draw && guides && paletteGrid && gearGrid && ringGrid && holeGrid && shapeGrid));
+    addTest('Contexts present',()=> !!(ctx && gtx));
+    addTest('xy(0) finite',()=>{ const p=xy(0); return p.every(Number.isFinite); });
+    addTest('drawGuides callable',()=> typeof drawGuides === 'function');
+    addTest('gearAngle number',()=> Number.isFinite(gearAngle(1.23)));
+    addTest('shapeVec round identity',()=>{ const prev=state.shape; state.shape='round'; const v=shapeVec(10,5); state.shape=prev; return Math.abs(v[0]-10)<1e-6 && Math.abs(v[1]-5)<1e-6; });
+    addTest('holes generated',()=>{ const holes=generateHolePattern(52); return Array.isArray(holes) && holes.length>20 && holes[0].hasOwnProperty('index'); });
+    addTest('penPosition respects shape',()=>{ const prev=state.shape; state.shape='oval'; const [gx,gy]=[100,100]; const phi=0; const [hx,hy]=penPosition(gx,gy,phi); state.shape=prev; return (Math.abs(hx-(gx+state.d))>0.5) || (Math.abs(hy-gy)>0.5); });
+    addTest('xy equals penPosition',()=>{ const t=1.234; const [gx,gy]=gearCenter(t); const phi=gearAngle(t); const [hx,hy]=penPosition(gx,gy,phi); const [x,y]=xy(t); return Math.hypot(x-hx,y-hy) < 1e-6; });
+    addTest('drawCamGear exists',()=> typeof drawCamGear === 'function');
+    addTest('tangency constraint',()=>{ const t=0.987; const [gx,gy]=gearCenter(t); const phi=gearAngle(t); const dirx=Math.cos(t), diry=Math.sin(t); let [ulx,uly]=rot(-dirx,-diry,-phi); let [wlx,wly]=shapeVec(state.r*ulx,state.r*uly); let [wwx,wwy]=rot(wlx,wly,phi); const cx=state.cx, cy=state.cy; const contactX=gx+wwx, contactY=gy+wwy; const dist=Math.hypot(contactX-cx, contactY-cy); return Math.abs(dist - state.R) < 1.5; });
+    addTest('selectStroke returns chosen color',()=>{ const prevColor=state.color; state.rainbow=false; state.color='#123456'; const ok=selectStroke(0)==='#123456'; state.color=prevColor; return ok; });
+    addTest('oval major/minor ratio',()=>{ const prev=state.shape; state.shape='oval'; const s0=shapeScale(0), s90=shapeScale(Math.PI/2); state.shape=prev; const ratio=s0/s90; return ratio>1.6 && ratio<2.1; });
+    addTest('football symmetry',()=>{ const prev=state.shape; state.shape='football'; const s0=shapeScale(0), s45=shapeScale(Math.PI/4), s90=shapeScale(Math.PI/2); state.shape=prev; return Math.abs(s0-s90)<0.05 && s45<s0; });
+    addTest('roundedTriangle corners',()=>{ const prev=state.shape; state.shape='roundedTriangle'; const s0=shapeScale(0), s60=shapeScale(Math.PI/3), s30=shapeScale(Math.PI/6); state.shape=prev; return s0>1.05 && s60>1.05 && s30<1.02; });
+    addTest('Fullscreen control exists',()=> !!fullscreenBtn);
+    addTest('Toggle controls exists',()=> !!toggleControlsBtn);
+    addTest('Ring fits canvas',()=>{ const rect=draw.parentElement.getBoundingClientRect(); const margin=20; const maxR=Math.floor(Math.min(rect.width,rect.height)/2-margin); return state.R<=maxR; });
+    addTest('Selecting palette does not change ink',()=>{ const before=state.color; selectPalette(['#111','#222','#333']); const ok=(state.color===before); return ok; });
+    addTest('Swatch click sets color & index',()=>{ const prev={palette:state.palette && state.palette.slice(), palIndex:state.palIndex, color:state.color}; selectPalette(['#aaa','#bbb','#ccc']); choosePaletteColor(2); const ok=(state.palIndex===2 && state.color==='#ccc'); state.palette=prev.palette; state.palIndex=prev.palIndex; state.color=prev.color; return ok; });
+    addTest('advanceColor no-op',()=>{ const prevPal=state.palette; const prevIdx=state.palIndex; state.palette=['#111','#222']; state.palIndex=1; advanceColor(Math.PI); const ok=(state.palIndex===1); state.palette=prevPal; state.palIndex=prevIdx; return ok; });
+  }
+
+  // init (delay tests one frame so DOM/layout is settled)
+  buildHoleGrid();
+  state.baseHSL = hexToHSL(state.color);
+  fit();
+  requestAnimationFrame(runTests);
+})();
+</script>
+</body>
+</html>
