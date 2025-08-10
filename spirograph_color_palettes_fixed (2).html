@@ -144,6 +144,20 @@
         <div class="hint">Tip: drag around the center; Space lays ink.</div>
       </div>
 
+      <div class="section">
+        <div class="section-title">Auto</div>
+        <div class="row" style="gap:8px;flex-wrap:wrap">
+          <button id="autoToggle" class="primary">Start Auto</button>
+          <label class="toggle"><input type="checkbox" id="autoRandom"> Randomize on cycle</label>
+        </div>
+        <div class="row" style="gap:8px;flex-wrap:wrap">
+          <label class="toggle">Speed
+            <input type="range" id="autoSpeed" min="0.2" max="6" step="0.1" value="1.2" style="width:180px">
+          </label>
+          <span id="autoSpeedLabel" class="label">1.2 rad/s</span>
+        </div>
+      </div>
+
       <details class="tests" id="testPanel">
         <summary>Self‑tests</summary>
         <ul id="testResults"></ul>
@@ -170,7 +184,8 @@
     shape:'round',
     rainbow:false, baseHSL:{h:195,s:90,l:70}, rainbowSpeed:40,
     palette:null, palIndex:0,
-    holes:[], holeIndex:0
+    holes:[], holeIndex:0,
+    autoEnabled:false, autoSpeed:1.2, autoRandom:false
   };
 
   // ====== DOM ======
@@ -182,6 +197,10 @@
   const colorInp = document.getElementById('color');
   const guidesChk = document.getElementById('guides');
   const rainbowChk = document.getElementById('rainbow');
+  const autoToggleBtn = document.getElementById('autoToggle');
+  const autoRandomChk = document.getElementById('autoRandom');
+  const autoSpeedInp = document.getElementById('autoSpeed');
+  const autoSpeedLabel = document.getElementById('autoSpeedLabel');
   const toggleControlsBtn = document.getElementById('toggleControls');
   const fullscreenBtn = document.getElementById('fullscreenBtn');
   const scrim = document.getElementById('scrim');
@@ -655,6 +674,9 @@
   colorInp.addEventListener('input',()=>{ state.color=colorInp.value; state.palette=null; });
   guidesChk.addEventListener('change',()=>{ state.showGuides=guidesChk.checked; clearGuides(); drawGuides(); });
   rainbowChk.addEventListener('change',()=>{ state.rainbow=rainbowChk.checked; state.baseHSL = hexToHSL(state.color); });
+  if(autoSpeedInp) autoSpeedInp.addEventListener('input', ()=>{ state.autoSpeed = parseFloat(autoSpeedInp.value)||0; updateAutoUI(); });
+  if(autoRandomChk) autoRandomChk.addEventListener('change', ()=>{ state.autoRandom = !!autoRandomChk.checked; });
+  if(autoToggleBtn) autoToggleBtn.addEventListener('click', toggleAuto);
   document.getElementById('clear').addEventListener('click',()=>{ state.t=0; clearDrawing(); clearGuides(); drawGuides(); });
   document.getElementById('save').addEventListener('click',()=>{ const a=document.createElement('a'); a.download=`spiro-${Date.now()}.png`; a.href=draw.toDataURL('image/png'); a.click(); });
   const prevHoleBtn=document.getElementById('prevHole');
@@ -690,6 +712,54 @@
       default: return 'Round';
     }
   }
+
+  // ====== Auto mode ======
+  let rafId = 0; let lastTs = null;
+  let cycleRef = { t0: 0, x0: 0, y0: 0 };
+  function setCycleRef(){ const [x,y]=xy(state.t); cycleRef = { t0: state.t, x0: x, y0: y }; }
+  function cycleCompleted(t){
+    if(t - cycleRef.t0 < Math.PI*2*0.95) return false;
+    const [x,y] = xy(t);
+    const dist = Math.hypot(x - cycleRef.x0, y - cycleRef.y0);
+    const dphi = ((gearAngle(t) - gearAngle(cycleRef.t0)) % (Math.PI*2) + Math.PI*2) % (Math.PI*2);
+    const nearAngle = Math.min(dphi, Math.PI*2 - dphi) < 0.06;
+    return dist < 3 && nearAngle;
+  }
+  function doRandomize(){
+    const R = ringOptions[Math.floor(Math.random()*ringOptions.length)];
+    const r = gearOptions[Math.floor(Math.random()*gearOptions.length)];
+    pickRing(R);
+    pickGear(r);
+    if(state.holes && state.holes.length){
+      const h = state.holes[Math.floor(Math.random()*state.holes.length)];
+      state.d = h.d; state.holeA = h.a; state.holeIndex = h.index;
+    }
+    if(state.palette && state.palette.length){
+      choosePaletteColor(Math.floor(Math.random()*state.palette.length));
+    }else{
+      const pal = paletteDefs[Math.floor(Math.random()*paletteDefs.length)];
+      selectPalette(pal.colors);
+      choosePaletteColor(Math.floor(Math.random()*pal.colors.length));
+    }
+    redrawGuides();
+  }
+  function updateAutoUI(){ if(autoToggleBtn) autoToggleBtn.textContent = state.autoEnabled ? 'Stop Auto' : 'Start Auto'; if(autoSpeedLabel) autoSpeedLabel.textContent = `${state.autoSpeed.toFixed(1)} rad/s`; }
+  function tick(ts){
+    if(!state.autoEnabled){ return; }
+    if(lastTs==null){ lastTs = ts; rafId = requestAnimationFrame(tick); return; }
+    const dt = (ts - lastTs) / 1000; lastTs = ts;
+    const da = Math.max(0, state.autoSpeed) * dt;
+    const t1 = state.t; const t2 = t1 + da;
+    drawSpan(t1, t2);
+    state.t = t2;
+    hud.textContent = `t: ${state.t.toFixed(2)}`;
+    clearGuides(); drawGuides();
+    if(state.autoRandom && cycleCompleted(state.t)){ doRandomize(); setCycleRef(); }
+    rafId = requestAnimationFrame(tick);
+  }
+  function startAuto(){ if(state.autoEnabled) return; state.autoEnabled=true; lastTs=null; setCycleRef(); updateAutoUI(); rafId = requestAnimationFrame(tick); }
+  function stopAuto(){ state.autoEnabled=false; if(rafId){ cancelAnimationFrame(rafId); rafId=0; } updateAutoUI(); }
+  function toggleAuto(){ state.autoEnabled ? stopAuto() : startAuto(); }
 
   // ====== Self-tests ======
   const testResults=document.getElementById('testResults');
